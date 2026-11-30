@@ -1,0 +1,50 @@
+name: Refresh rack
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # nightly, 03:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "rack/**"
+      - "gen_rack.py"
+      - "assets/**"
+      - ".github/workflows/rack.yml"
+
+permissions:
+  contents: write
+  actions: write   # for the keepalive step below
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # GitHub switches off scheduled workflows after 60 days without repo activity, and most
+      # nights make no commit. Re-enabling the workflow every run resets that timer.
+      - name: Keep the nightly schedule alive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/rack.yml/enable
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        run: python -m unittest -v
+
+      - name: Redraw the release display
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python gen_rack.py --owner ${{ github.repository_owner }}
+
+      - name: Commit if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add rack.svg
+          git diff --staged --quiet || git commit -m "chore: refresh rack release display"
+          git push
