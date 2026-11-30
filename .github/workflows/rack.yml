@@ -14,12 +14,20 @@ on:
 
 permissions:
   contents: write
+  actions: write   # for the keepalive step below
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub switches off scheduled workflows after 60 days without repo activity, and most
+      # nights make no commit. Re-enabling the workflow every run resets that timer.
+      - name: Keep the nightly schedule alive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/rack.yml/enable
 
       - uses: actions/setup-python@v5
         with:
